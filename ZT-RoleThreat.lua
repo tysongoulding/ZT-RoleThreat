@@ -345,9 +345,67 @@ SlashCmdList["ZTSMARTTHREATBARS"] = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "test" then
         testMode = not testMode
-        print("|cff268cffZT-Smart-Threat-Bars:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
+        print("|cff268cffZT-RoleThreat:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
         UpdateAllNameplates()
     else
-        print("|cff268cffZT-Smart-Threat-Bars:|r Commands: /zttb test")
+        print("|cff268cffZT-RoleThreat:|r Commands: /zttb test")
     end
 end
+
+-- Minimap Button
+local minimapAngle = 225
+local mmBtn = CreateFrame("Button", "ZTRoleThreatMinimapButton", Minimap)
+mmBtn:SetSize(32, 32)
+mmBtn:SetFrameStrata("MEDIUM")
+mmBtn:SetFrameLevel(8)
+mmBtn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+mmBtn:RegisterForClicks("LeftButtonUp")
+mmBtn:RegisterForDrag("LeftButton")
+
+local mmIcon = mmBtn:CreateTexture(nil, "BACKGROUND")
+mmIcon:SetTexture("Interface\\Icons\\Ability_Warrior_DefensiveStance")
+mmIcon:SetSize(20, 20)
+mmIcon:SetPoint("CENTER", 0, 1)
+
+local mmBorder = mmBtn:CreateTexture(nil, "OVERLAY")
+mmBorder:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+mmBorder:SetSize(54, 54)
+mmBorder:SetPoint("TOPLEFT", 0, 0)
+
+local function UpdateMinimapButtonPos()
+    local rad = math.rad(minimapAngle)
+    mmBtn:SetPoint("CENTER", Minimap, "CENTER", math.cos(rad) * 80, math.sin(rad) * 80)
+end
+UpdateMinimapButtonPos()
+
+mmBtn:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+        local mx, my = Minimap:GetCenter()
+        local cx, cy = GetCursorPosition()
+        local scale = Minimap:GetEffectiveScale()
+        minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+        UpdateMinimapButtonPos()
+    end)
+end)
+
+mmBtn:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
+end)
+
+mmBtn:SetScript("OnClick", function()
+    testMode = not testMode
+    print("|cff268cffZT-RoleThreat:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
+    UpdateAllNameplates()
+end)
+
+mmBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("ZT-RoleThreat", 0.15, 0.55, 1.0)
+    GameTooltip:AddLine("Left-Click: Toggle Test Mode", 1, 1, 1)
+    GameTooltip:AddLine("Drag: Move Button", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+end)
+
+mmBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+end)
