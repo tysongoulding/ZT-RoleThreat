@@ -346,8 +346,23 @@ end
 
 local function UpdateAllNameplates()
     for _, nameplate in ipairs(C_NamePlate.GetNamePlates()) do
-        if nameplate.namePlateUnitToken then
-            UpdateNameplateThreat(nameplate.namePlateUnitToken)
+        local unit = nameplate.namePlateUnitToken or (nameplate.UnitFrame and nameplate.UnitFrame.unit)
+        if unit then
+            UpdateNameplateThreat(unit)
+        end
+    end
+    if testMode and UnitExists("target") then
+        local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
+        if targetPlate then
+            local bar = bars[targetPlate] or CreateThreatBar(targetPlate)
+            ApplyBarAnchor(bar, targetPlate)
+            bar.flashAnim:Stop()
+            bar:SetAlpha(1.0)
+            bar:SetStatusBarColor(COLOR_TANK[1], COLOR_TANK[2], COLOR_TANK[3])
+            bar.border:SetBackdropBorderColor(COLOR_TANK[1], COLOR_TANK[2], COLOR_TANK[3], 1)
+            bar:SetValue(64)
+            bar.text:SetText("64%, 1.2k/s, #2")
+            bar:Show()
         end
     end
 end
@@ -360,6 +375,7 @@ eventFrame:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
 eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 eventFrame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
 
 eventFrame:SetScript("OnEvent", function(_, event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
