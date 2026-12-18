@@ -5,9 +5,27 @@ local threatCache = {} -- [guid] = { value = number, time = number, tps = number
 local testMode = false
 
 local COLOR_TANK   = { 0.15, 0.55, 1.00 }
+local COLOR_ORANGE = { 1.00, 0.50, 0.00 }
 local COLOR_YELLOW = { 1.00, 0.82, 0.00 }
 local COLOR_DPS    = { 0.95, 0.15, 0.15 }
 local COLOR_HEALER = { 1.00, 0.10, 0.10 }
+
+local function GetDB()
+    ZTRoleThreatDB = ZTRoleThreatDB or {}
+    if not ZTRoleThreatDB.anchor then ZTRoleThreatDB.anchor = "TOP" end
+    if not ZTRoleThreatDB.style then ZTRoleThreatDB.style = "ROLE" end
+    return ZTRoleThreatDB
+end
+
+local function ApplyBarAnchor(bar, nameplate)
+    local db = GetDB()
+    bar:ClearAllPoints()
+    if db.anchor == "BOTTOM" then
+        bar:SetPoint("TOP", nameplate, "BOTTOM", 0, -2)
+    else
+        bar:SetPoint("BOTTOM", nameplate, "TOP", 0, 2)
+    end
+end
 
 local EDGE_THRESHOLD = 80 -- % threat at which a non-tank is "edging" your threat
 
@@ -163,7 +181,7 @@ end
 local function CreateThreatBar(nameplate)
     local bar = CreateFrame("StatusBar", nil, nameplate)
     bar:SetSize(110, 10)
-    bar:SetPoint("BOTTOM", nameplate, "TOP", 0, 2)
+    ApplyBarAnchor(bar, nameplate)
     bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(0)
@@ -213,6 +231,7 @@ local function UpdateNameplateThreat(unit)
     end
 
     local bar = bars[nameplate] or CreateThreatBar(nameplate)
+    ApplyBarAnchor(bar, nameplate)
 
     if testMode and UnitIsUnit(unit, "target") then
         bar.flashAnim:Stop()
@@ -262,6 +281,31 @@ local function UpdateNameplateThreat(unit)
     end
 
     local role = GetUnitRole(holder)
+    local db = GetDB()
+
+    if db.style == "SIMPLE" then
+        bar.flashAnim:Stop()
+        bar:SetAlpha(1.0)
+        local c
+        if role == "DAMAGER" or role == "HEALER" then
+            c = COLOR_DPS -- Red: non-tank has threat
+        elseif scaledPercent >= EDGE_THRESHOLD then
+            c = COLOR_ORANGE -- Orange: tank has threat, you are close
+        else
+            c = COLOR_YELLOW -- Yellow: tank has threat, safe
+        end
+        bar:SetStatusBarColor(c[1], c[2], c[3])
+        bar.border:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+        bar:SetValue(math.min(100, math.max(0, scaledPercent)))
+        local placement = (role == "TANK") and GetNonTankPlacement(unit, threatValue) or nil
+        if placement then
+            bar.text:SetText(string.format("%.0f%%, %s/s, #%d", scaledPercent, FormatNumber(tps), placement))
+        else
+            bar.text:SetText(string.format("%.0f%%, %s/s", scaledPercent, FormatNumber(tps)))
+        end
+        bar:Show()
+        return
+    end
 
     if role == "TANK" then
         bar.flashAnim:Stop()
@@ -340,6 +384,75 @@ eventFrame:SetScript("OnEvent", function(_, event, unit)
     end
 end)
 
+-- Settings Frame
+local settingsFrame = CreateFrame("Frame", "ZTRoleThreatSettingsFrame", UIParent, "BackdropTemplate")
+settingsFrame:SetSize(250, 175)
+settingsFrame:SetPoint("CENTER")
+settingsFrame:SetFrameStrata("DIALOG")
+settingsFrame:SetMovable(true)
+settingsFrame:EnableMouse(true)
+settingsFrame:RegisterForDrag("LeftButton")
+settingsFrame:SetScript("OnDragStart", settingsFrame.StartMoving)
+settingsFrame:SetScript("OnDragStop", settingsFrame.StopMovingOrSizing)
+settingsFrame:SetBackdrop({
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true, tileSize = 32, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+})
+settingsFrame:Hide()
+
+local title = settingsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+title:SetPoint("TOP", 0, -12)
+title:SetText("ZT-RoleThreat Settings")
+
+local anchorBtn = CreateFrame("Button", nil, settingsFrame, "UIPanelButtonTemplate")
+anchorBtn:SetSize(210, 26)
+anchorBtn:SetPoint("TOP", 0, -38)
+
+local styleBtn = CreateFrame("Button", nil, settingsFrame, "UIPanelButtonTemplate")
+styleBtn:SetSize(210, 26)
+styleBtn:SetPoint("TOP", anchorBtn, "BOTTOM", 0, -8)
+
+local testBtn = CreateFrame("Button", nil, settingsFrame, "UIPanelButtonTemplate")
+testBtn:SetSize(210, 26)
+testBtn:SetPoint("TOP", styleBtn, "BOTTOM", 0, -8)
+
+local closeBtn = CreateFrame("Button", nil, settingsFrame, "UIPanelButtonTemplate")
+closeBtn:SetSize(90, 24)
+closeBtn:SetPoint("BOTTOM", 0, 12)
+closeBtn:SetText("Close")
+closeBtn:SetScript("OnClick", function() settingsFrame:Hide() end)
+
+local function RefreshSettingsUI()
+    local db = GetDB()
+    anchorBtn:SetText("Anchor: " .. (db.anchor == "BOTTOM" and "Below Nameplate" or "Above Nameplate"))
+    styleBtn:SetText("Style: " .. (db.style == "SIMPLE" and "Simple (R/O/Y)" or "Role Colors"))
+    testBtn:SetText("Test Mode: " .. (testMode and "ON" or "OFF"))
+end
+
+anchorBtn:SetScript("OnClick", function()
+    local db = GetDB()
+    db.anchor = (db.anchor == "TOP") and "BOTTOM" or "TOP"
+    RefreshSettingsUI()
+    UpdateAllNameplates()
+end)
+
+styleBtn:SetScript("OnClick", function()
+    local db = GetDB()
+    db.style = (db.style == "ROLE") and "SIMPLE" or "ROLE"
+    RefreshSettingsUI()
+    UpdateAllNameplates()
+end)
+
+testBtn:SetScript("OnClick", function()
+    testMode = not testMode
+    RefreshSettingsUI()
+    UpdateAllNameplates()
+end)
+
+settingsFrame:SetScript("OnShow", RefreshSettingsUI)
+
 SLASH_ZTSMARTTHREATBARS1 = "/zttb"
 SlashCmdList["ZTSMARTTHREATBARS"] = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
@@ -348,7 +461,7 @@ SlashCmdList["ZTSMARTTHREATBARS"] = function(msg)
         print("|cff268cffZT-RoleThreat:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
         UpdateAllNameplates()
     else
-        print("|cff268cffZT-RoleThreat:|r Commands: /zttb test")
+        settingsFrame:SetShown(not settingsFrame:IsShown())
     end
 end
 
@@ -359,7 +472,7 @@ mmBtn:SetSize(32, 32)
 mmBtn:SetFrameStrata("MEDIUM")
 mmBtn:SetFrameLevel(8)
 mmBtn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-mmBtn:RegisterForClicks("LeftButtonUp")
+mmBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 mmBtn:RegisterForDrag("LeftButton")
 
 local mmIcon = mmBtn:CreateTexture(nil, "BACKGROUND")
@@ -392,16 +505,21 @@ mmBtn:SetScript("OnDragStop", function(self)
     self:SetScript("OnUpdate", nil)
 end)
 
-mmBtn:SetScript("OnClick", function()
-    testMode = not testMode
-    print("|cff268cffZT-RoleThreat:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
-    UpdateAllNameplates()
+mmBtn:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then
+        settingsFrame:SetShown(not settingsFrame:IsShown())
+    else
+        testMode = not testMode
+        print("|cff268cffZT-RoleThreat:|r Test mode " .. (testMode and "|cff00ff00ON|r (target a mob)" or "|cffff0000OFF|r"))
+        UpdateAllNameplates()
+    end
 end)
 
 mmBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("ZT-RoleThreat", 0.15, 0.55, 1.0)
     GameTooltip:AddLine("Left-Click: Toggle Test Mode", 1, 1, 1)
+    GameTooltip:AddLine("Right-Click: Settings", 1, 1, 1)
     GameTooltip:AddLine("Drag: Move Button", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)

@@ -3,5 +3,6 @@
 ## Notes: Smart nameplate threat bars using native WoW nameplates and party/raid roles.
 ## Author: ZT
 ## Version: 1.0.0
+## SavedVariables: ZTRoleThreatDB
 
 ZT-RoleThreat.lua
