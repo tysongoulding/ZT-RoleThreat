@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: ZT-RoleThreat
+## Notes: Smart nameplate threat bars using native WoW nameplates and party/raid roles.
+## Author: ZT
+## Version: 1.0.0
+
+ZT-RoleThreat.lua
